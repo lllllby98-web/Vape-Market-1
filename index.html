@@ -32,7 +32,7 @@
   }
 
   * { margin: 0; padding: 0; box-sizing: border-box; }
-  html, body { height: 100%; background: var(--bg); overflow: hidden; }
+  html, body { height: 100%; background: var(--bg); overflow: hidden; overscroll-behavior: none; }
 
 
   /* ============ 顶部切换栏 ============ */
@@ -114,6 +114,7 @@
     position: absolute; inset: 0; width: 100%; height: 100%;
     border: 0; background: var(--bg);
     visibility: hidden; opacity: 0; pointer-events: none;
+    -webkit-overflow-scrolling: touch;           /* iOS 惯性滚动 */
     transition: opacity .25s ease;
   }
   .stage iframe.is-active { visibility: visible; opacity: 1; pointer-events: auto; }
@@ -125,9 +126,10 @@
     display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
     background: var(--bg);
     font: 500 12px 'IBM Plex Mono', monospace; letter-spacing: .12em; color: var(--ink-faint);
+    pointer-events: none;            /* 遮罩只做提示,永远不拦截触摸/滚动 */
     transition: opacity .3s;
   }
-  .loading.is-done { opacity: 0; pointer-events: none; }
+  .loading.is-done { opacity: 0; }
   .loading-spinner {
     width: 26px; height: 26px;
     border: 2px solid var(--line); border-top-color: var(--blue); border-radius: 50%;
@@ -180,6 +182,7 @@
   'use strict';
 
   var DEFAULT_KEY = 'vape';                       // 默认显示的页面
+  var LOADING_MAX_MS = 3000;                      // 加载提示最长显示时间
   var KEYS   = ['vape', 'hnb'];                   // 左 → 右
   var TITLES = { vape: '雾化烟 全球市场格局', hnb: '加热烟 全球市场格局' };
 
@@ -227,12 +230,28 @@
     }, { once: true });
 
     frame.srcdoc = window.PAGES[key];
+
+    // 外部脚本/字体较慢时 load 事件会延迟,这里加个兜底:最多显示 3 秒加载提示
+    setTimeout(function () {
+      if (current === key) loading.classList.add('is-done');
+    }, LOADING_MAX_MS);
   }
 
-  // 给 iframe 内部的文档加两项行为:键盘切换、导航栏锚点滚动
+  // 注入到每个页面里的手机端兜底样式:
+  // 雾化烟页脚的三列网格在手机宽度下会把页面横向撑出约 21px,
+  // 导致页面可以左右拖动、影响上下滑动。让网格列允许收缩、长文本换行即可。
+  var MOBILE_FIX_CSS =
+    'footer .cols > div { min-width: 0; overflow-wrap: anywhere; }' +
+    'html, body { max-width: 100%; overflow-x: hidden; }';
+
+  // 给 iframe 内部的文档加行为:手机端兜底样式、键盘切换、导航栏锚点滚动
   function bindFrameInteractions(frame) {
     var doc = frame.contentDocument;
     if (!doc) return;
+
+    var style = doc.createElement('style');
+    style.textContent = MOBILE_FIX_CSS;
+    doc.head.appendChild(style);
 
     doc.addEventListener('keydown', onArrowKey);
 
